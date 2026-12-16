@@ -253,6 +253,19 @@ function wkInstall(){
       <button type="button" style="background:none;border:none;font-size:18px;color:var(--sub);cursor:pointer;padding:6px" onclick="this.parentElement.remove()">✕</button>`;
     document.getElementById('tm-list').appendChild(d);
   };
+  signupConfirm=function(){
+    const org=v('su-org'),name=v('su-name'),phone=v('su-phone'),pin=v('su-pin'),pin2=v('su-pin2');
+    const err=document.getElementById('su-err');err.classList.remove('on');
+    if(!org||!name){return showErr(err,'기업명과 담당자 성함을 입력해 주세요.');}
+    if(phone.replace(/\D/g,'').length<10){return showErr(err,'연락처를 정확히 입력해 주세요.');}
+    const members=memberRows();
+    if(members.some(m=>!m.name||!m.relation)){return showErr(err,'직원의 이름과 직위를 모두 채우거나 빈 줄은 ✕로 지워주세요.');}
+    if(!/^\d{6}$/.test(pin)){return showErr(err,'핀번호는 숫자 6자리예요.');}
+    if(pin!==pin2){return showErr(err,'핀번호 확인이 일치하지 않아요.');}
+    const tmTxt=members.length?`\n함께 참여한 직원 ${members.length}명: ${members.map(m=>`${m.name}(${m.relation})`).join(', ')}`:'\n함께 참여한 직원: 없음 (담당자 1명만 참여)';
+    if(!confirm(`입력하신 정보가 맞는지 확인해 주세요.\n\n기업명: ${org}\n담당자: ${name}\n연락처: ${phone}${tmTxt}\n\n총 참여 인원 ${members.length+1}명 (지원 한도 ${((members.length+1)*15)}만원)\n이대로 가입할까요?`))return;
+    signup(org,name,phone,pin,members);
+  };
   // 안내·의무
   $('#sc-duty .title').textContent='지원 조건 안내';
   $('#sc-duty .duty-panel').innerHTML=`<b style="color:var(--danger)">꼭 확인해 주세요</b>
