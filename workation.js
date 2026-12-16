@@ -301,7 +301,7 @@ function wkInstall(){
     <h4>얼굴 사진에 관하여</h4>얼굴이 포함된 현장 사진은 방문 사실 확인과 결과보고서 작성 목적으로만 이용하며, 홍보 등 다른 목적으로 사용하지 않습니다.
     <h4>동의 거부 권리</h4>동의를 거부하실 수 있으나, 이 경우 증빙 접수가 불가하여 지원금이 지급되지 않을 수 있습니다.`;
   document.querySelectorAll('#app small, #app .tip').forEach(el=>{
-    el.innerHTML=el.innerHTML.replace(/밀양인더스트립/g,'밀양 워케이션').replace('대표자 소속·성함·연락처, 팀원 성명·관계, 증빙자료','담당자 소속·성함·연락처, 직원 성명·직위, 증빙자료·통장사본'); });
+    el.innerHTML=el.innerHTML.replace(/밀양인더스트립/g,'밀양 워케이션').replace('대표자 소속·성함·연락처, 팀원 성명·관계, 증빙자료','담당자 소속·성함·연락처, 직원 성명·직위, 증빙자료·통장사본').replace(/팀원 전원/g,'참여자 전원'); });
 
   // 추가 화면
   const foot=$('footer.fine');
