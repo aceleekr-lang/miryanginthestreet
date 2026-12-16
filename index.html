@@ -370,10 +370,12 @@ footer.fine{padding:26px 20px 10px;font-size:12px;color:#93A199;text-align:cente
   </div>
 </div></div>
 
+<script src="workation.js"></script>
 <script>
+const TK = window.W_ON ? 'miw_token' : 'mis_token';
 const C = window.MIRYANG_CONFIG;
 const sb = supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY);
-let TOKEN = localStorage.getItem('mis_token') || null;
+let TOKEN = localStorage.getItem(TK) || null;
 let ME = null, VISITS = [], MERCHANTS = [], SETTINGS = {};
 let mmMode = null; // null=열람, 'pick:visitId'=선택
 let mmCat = '전체', mmRegion = '전체';
@@ -499,7 +501,7 @@ async function signup(org,name,phone,pin,members){
   const r=await rpc('fn_signup',{p_phone:phone,p_name:name,p_org:org,p_pin:pin});
   if(r.error==='phone_exists')return showErr(err,'이미 가입된 연락처예요. 로그인으로 진행해 주세요.');
   if(r.error)return showErr(err,'가입에 실패했어요. 잠시 후 다시 시도해 주세요.'+(r._msg?' [오류: '+r._msg+']':''));
-  TOKEN=r.token;localStorage.setItem('mis_token',TOKEN);
+  TOKEN=r.token;localStorage.setItem(TK,TOKEN);
   await rpc('fn_set_team',{p_token:TOKEN,p_members:members||[]});
   ME={status:'joined',name:name,org:org,team_members:members||[],dtc_proofs:[]};show('sc-consent');
 }
@@ -509,7 +511,7 @@ async function login(){
   if(r.error==='not_found')return showErr(err,'가입 내역이 없는 연락처예요.');
   if(r.error==='wrong_pin')return showErr(err,'핀번호가 맞지 않아요.');
   if(r.error)return showErr(err,'로그인에 실패했어요. 잠시 후 다시 시도해 주세요.'+(r._msg?' [오류: '+r._msg+']':''));
-  TOKEN=r.token;localStorage.setItem('mis_token',TOKEN);
+  TOKEN=r.token;localStorage.setItem(TK,TOKEN);
   if(r.must_change_pin){show('sc-pin');return;}
   await loadMe(true);
 }
@@ -522,7 +524,7 @@ async function changePin(){
   if(r.error)return showErr(err,'저장에 실패했어요. 다시 시도해 주세요.');
   await loadMe(true);
 }
-function logout(){localStorage.removeItem('mis_token');TOKEN=null;ME=null;show('sc-entry');}
+function logout(){localStorage.removeItem(TK);TOKEN=null;ME=null;show('sc-entry');}
 function v(id){return document.getElementById(id).value.trim();}
 function showErr(el,msg){el.textContent=msg;el.classList.add('on');}
 
@@ -795,6 +797,7 @@ async function pickMerchant(name){
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 
 // ---------- 초기화 ----------
+if(window.W_ON) wkInstall();
 (async function init(){
   try{const {data}=await sb.from('app_settings').select('*');
     (data||[]).forEach(r=>SETTINGS[r.key]=r.value);}catch(e){}

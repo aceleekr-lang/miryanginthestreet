@@ -205,7 +205,7 @@ function renderTable(){
     <tr class="row" onclick="openDetail('${p.id}')">
       <td onclick="event.stopPropagation()"><input type="checkbox" ${SEL.has(p.id)?'checked':''} onchange="toggleSel('${p.id}',this.checked,event)"></td>
       <td><span class="badge b-${p.status}">${ST_LABEL[p.status]||p.status}</span></td>
-      <td><b>${esc(p.name)}</b></td><td>${teamSize(p)}명</td><td>${esc(p.org)}</td><td>${fmtPhone(p.phone)}</td>
+      <td><b>${esc(p.name)}</b></td><td>${teamSize(p)}명</td><td>${esc(p.org)}${p.program==='workation'?' <span class="badge b-approved">워케이션</span>':''}</td><td>${fmtPhone(p.phone)}</td>
       <td>${readyVisits(p.id).length} / ${visitsOf(p.id).length}곳</td>
       <td class="muted">${p.submitted_at ? new Date(p.submitted_at).toLocaleString('ko-KR') : '-'}</td>
     </tr>`).join('') || '<tr><td colspan="8" class="muted" style="padding:24px;text-align:center">해당하는 참가자가 없습니다.</td></tr>';
@@ -250,7 +250,8 @@ async function openDetail(id){
     }
     html += `</div></div>`;
   }
-  if(CUR.survey){
+  if(CUR.program==='workation') html += await wkDetail(CUR, vs);
+  if(CUR.survey && CUR.survey.program!=='workation'){
     html += `<details style="margin-top:18px"><summary style="cursor:pointer;font-weight:700">📋 만족도 설문 응답 보기</summary>
       <div style="font-size:13.5px;margin-top:10px;line-height:1.8">`+
       SURVEY_COLS.map(([qid,label])=>`<div><b>${label}</b> — ${esc(svVal(CUR.survey[qid]))||'<span class="muted">무응답</span>'}</div>`).join('')+
@@ -311,7 +312,7 @@ async function extendDeadline(){
 async function removeParticipant(){
   if(!confirm(`${CUR.name} (${fmtPhone(CUR.phone)}) 참가자와 모든 증빙을 삭제합니다.\n테스트 계정 정리 용도로만 사용하세요. 되돌릴 수 없습니다.\n\n삭제할까요?`)) return;
   // 스토리지 파일 먼저 삭제
-  const paths = visitsOf(CUR.id).flatMap(v=>[v.photo1_path,v.photo2_path,v.receipt1_path,v.receipt2_path]).filter(Boolean);
+  const paths = visitsOf(CUR.id).flatMap(v=>[v.photo1_path,v.photo2_path,v.receipt1_path,v.receipt2_path]).filter(Boolean).concat(wkFiles(CUR).map(x=>x[0]));
   if(paths.length) await sb.storage.from(C.STORAGE_BUCKET).remove(paths);
   const {error} = await sb.from('participants').delete().eq('id', CUR.id);
   if(error){ alert('삭제 실패: '+error.message); return; }
@@ -357,6 +358,8 @@ async function exportExcel(){
   ws['!cols']=cols;
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '참가자');
+  const wrows = targets.filter(p=>p.program==='workation').map(wkRow);
+  if(wrows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(wrows), '워케이션');
   XLSX.writeFile(wb, `밀양인더스트립_제출현황_${ymd(new Date())}${SEL.size?'_선택'+targets.length+'명':''}.xlsx`);
 }
 async function exportZip(){
@@ -375,6 +378,9 @@ async function exportZip(){
         zip.file(`${folder}/주민증인증_${String(d.name).replace(/[\\/:*?"<>|]/g,'')}.jpg`, blob);
         n++;
       }catch(e){}
+    }
+    for(const [path,label] of wkFiles(p)){
+      try{ zip.file(`${folder}/${label}.jpg`, await (await fetch(await signed(path,600))).blob()); n++; }catch(e){}
     }
     const vs = visitsOf(p.id);
     for(const [i,vi] of vs.entries()){
@@ -411,6 +417,66 @@ const SURVEY_COLS=[['q1','1.거주지역'],['q2','2.방문인원'],['q3','3.방�
 function svVal(x){ return Array.isArray(x)?x.join('; '):(x??''); }
 function teamSize(p){ return 1 + ((p.team_members&&p.team_members.length)||0); }
 function fmtPhone(p){return String(p||'').replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$1-$2-$3');}
+
+// ---------- 워케이션 ----------
+const W_LIMIT=150000;
+const W_Q=[['w2','2.전반 만족'],['w3','3.숙박·식사·체험 만족'],['w4','4.재참여·추천 의향'],['w5','5.주민증 발급 시점'],['w6','6.혜택 인지'],['w7','7.소비·재방문 도움'],['w8','8.의견']];
+function wkNum(x){ return Number(String(x??'').replace(/\D/g,''))||0; }
+function wkWon(n){ return Number(n||0).toLocaleString('ko-KR')+'원'; }
+function wkCalc(p){
+  const wk=p.wk||{}, n=teamSize(p);
+  const visitSum=readyVisits(p.id).reduce((s,vi)=>s+wkNum((wk.vamt||{})[vi.id]),0);
+  const etcSum=(wk.expenses||[]).reduce((s,e)=>s+wkNum(e.amount),0);
+  const total=visitSum+etcSum, limit=n*W_LIMIT;
+  return {n,visitSum,etcSum,total,limit,support:Math.min(total,limit),self:Math.max(0,total-limit)};
+}
+function wkPeople(p){ return [{name:p.name,relation:'대표'}].concat(p.team_members||[]); }
+function wkResp(p){ return (p.survey&&p.survey.responses) || wkPeople(p).map((x,i)=>((p.wk||{}).surveys||{})[i]).filter(Boolean); }
+function wkAvg(p){ const v=wkResp(p).flatMap(r=>['w2','w3','w4'].map(k=>Number(r[k])||0)); return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100:''; }
+function wkFiles(p){
+  const wk=p.wk||{}, out=[], cl=x=>String(x||'').replace(/[\\/:*?"<>|]/g,'');
+  (wk.expenses||[]).forEach((e,i)=>{ if(e.receipt_path) out.push([e.receipt_path,`기타지출${i+1}_${cl(e.place)}_영수증`]); });
+  if(wk.bank_path) out.push([wk.bank_path,'통장사본']);
+  return out;
+}
+async function wkDetail(p, vs){
+  const wk=p.wk||{}, c=wkCalc(p), ppl=wkPeople(p);
+  let h=`<div style="margin-top:16px;padding:12px;border:1.5px solid var(--line);border-radius:10px"><b>🧳 워케이션 정보</b>
+    <div style="font-size:13.5px;line-height:1.8;margin-top:6px">
+    <b>방문 기간</b> ${esc(wk.period_s||'-')} ~ ${esc(wk.period_e||'-')}<br>
+    <b>방문 목적</b> ${esc(wk.purpose||'-')}<br><b>주요 내용</b> ${esc(wk.content||'-')}<br><b>기대효과</b> ${esc(wk.effect||'-')}<br>
+    <b>주민증 발급일</b> ${ppl.map((x,i)=>`${esc(x.name)} ${esc((wk.ddate||[])[i]||'미입력')}`).join(' · ')}<br>
+    <b>방문지 영수증 금액</b> ${vs.map((vi,i)=>`방문지${i+1} ${wkWon(wkNum((wk.vamt||{})[vi.id]))}`).join(' · ')||'-'}</div>
+    <div style="font-size:13.5px;line-height:1.8;margin-top:8px"><b>정산</b> 등록업소 ${wkWon(c.visitSum)} + 기타 ${wkWon(c.etcSum)} = 총 ${wkWon(c.total)}
+    / 한도 ${wkWon(c.limit)} (${c.n}명) → <b style="color:var(--pine)">지원 예상액 ${wkWon(c.support)}</b>, 기업 부담 ${wkWon(c.self)}</div>`;
+  const ex=wk.expenses||[];
+  if(ex.length||wk.bank_path){
+    h+=`<div class="grid2">`;
+    for(const [i,e] of ex.entries()){ if(!e.receipt_path) continue; const url=await signed(e.receipt_path,3600);
+      h+=`<figure class="thumb"><img src="${url}" loading="lazy" onclick="zoom('${url}')"><figcaption>${esc(e.place)} · ${esc(e.cat)} · ${wkWon(e.amount)}</figcaption></figure>`; }
+    if(wk.bank_path){ const url=await signed(wk.bank_path,3600);
+      h+=`<figure class="thumb"><img src="${url}" loading="lazy" onclick="zoom('${url}')"><figcaption>통장사본</figcaption></figure>`; }
+    h+=`</div>`;
+  }
+  const rs=wkResp(p);
+  h+=`<div style="font-size:13.5px;margin-top:10px"><b>📋 만족도 조사</b> ${rs.length}/${c.n}명 응답 · 평균 ${wkAvg(p)||'-'}점 (5점 만점, 문2~4)</div>`;
+  if(rs.length) h+=`<table style="font-size:12.5px;margin-top:6px"><tr><th>응답자</th>${W_Q.map(q=>`<th>${q[1]}</th>`).join('')}</tr>`+
+    rs.map(r=>`<tr><td>${esc(r.name)}</td>${W_Q.map(q=>`<td>${esc(r[q[0]]||'')}</td>`).join('')}</tr>`).join('')+`</table>`;
+  return h+`</div>`;
+}
+function wkRow(p){
+  const wk=p.wk||{}, c=wkCalc(p), ppl=wkPeople(p);
+  const row={'기업명':p.org,'담당자':p.name,'연락처':fmtPhone(p.phone),'상태':ST_LABEL[p.status]||p.status,'참여인원':c.n,
+    '참여자(직위)':ppl.map(x=>`${x.name}(${x.relation})`).join(', '),
+    '주민증 발급일':ppl.map((x,i)=>`${x.name} ${(wk.ddate||[])[i]||''}`).join(', '),
+    '방문 시작':wk.period_s||'','방문 종료':wk.period_e||'','방문 목적':wk.purpose||'','주요 내용':wk.content||'','기대효과':wk.effect||'',
+    '등록업소 방문지':readyVisits(p.id).map(vi=>`${vi.merchant_name} ${wkWon(wkNum((wk.vamt||{})[vi.id]))}`).join(', '),
+    '기타 지출':(wk.expenses||[]).map(e=>`${e.place}(${e.cat}) ${wkWon(e.amount)}`).join(', '),
+    '등록업소 합계':c.visitSum,'기타 합계':c.etcSum,'총 지출':c.total,'지원 한도':c.limit,'지원 예상액':c.support,'기업 부담':c.self,
+    '통장사본':wk.bank_path?'제출':'미제출','만족도 평균(5점)':wkAvg(p),'설문 응답 수':wkResp(p).length};
+  wkResp(p).forEach((r,i)=>{ row[`응답${i+1}`]=`${r.name}: `+W_Q.map(q=>`${q[1]}=${r[q[0]]||''}`).join(' / '); });
+  return row;
+}
 
 // 세션 유지 시 자동 진입
 (async()=>{ const {data} = await sb.auth.getSession(); if(data.session) enter(); })();
