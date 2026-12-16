@@ -420,6 +420,8 @@ function fmtPhone(p){return String(p||'').replace(/^(\d{3})(\d{3,4})(\d{4})$/,'$
 
 // ---------- 워케이션 ----------
 const W_LIMIT=150000;
+const W_LIMIT_BY_ORG={'거성타이어':200000};
+function wkLimitPP(org){ const o=String(org||'').replace(/\s/g,''); for(const k in W_LIMIT_BY_ORG) if(o.includes(k)) return W_LIMIT_BY_ORG[k]; return W_LIMIT; }
 const W_Q=[['w2','2.전반 만족'],['w3','3.숙박·식사·체험 만족'],['w4','4.재참여·추천 의향'],['w5','5.주민증 발급 시점'],['w6','6.혜택 인지'],['w7','7.소비·재방문 도움'],['w8','8.의견']];
 function wkNum(x){ return Number(String(x??'').replace(/\D/g,''))||0; }
 function wkWon(n){ return Number(n||0).toLocaleString('ko-KR')+'원'; }
@@ -427,7 +429,7 @@ function wkCalc(p){
   const wk=p.wk||{}, n=teamSize(p);
   const visitSum=readyVisits(p.id).reduce((s,vi)=>s+wkNum((wk.vamt||{})[vi.id]),0);
   const etcSum=(wk.expenses||[]).reduce((s,e)=>s+wkNum(e.amount),0);
-  const total=visitSum+etcSum, limit=n*W_LIMIT;
+  const total=visitSum+etcSum, limit=n*wkLimitPP(p.org);
   return {n,visitSum,etcSum,total,limit,support:Math.min(total,limit),self:Math.max(0,total-limit)};
 }
 function wkPeople(p){ return [{name:p.name,relation:'담당자'}].concat(p.team_members||[]); }
@@ -448,7 +450,7 @@ async function wkDetail(p, vs){
     <b>주민증 발급일</b> ${ppl.map((x,i)=>`${esc(x.name)} ${esc((wk.ddate||[])[i]||'미입력')}`).join(' · ')}<br>
     <b>방문지 영수증 금액</b> ${vs.map((vi,i)=>`방문지${i+1} ${wkWon(wkNum((wk.vamt||{})[vi.id]))}`).join(' · ')||'-'}</div>
     <div style="font-size:13.5px;line-height:1.8;margin-top:8px"><b>정산</b> 등록업소 ${wkWon(c.visitSum)} + 기타 ${wkWon(c.etcSum)} = 총 ${wkWon(c.total)}
-    / 한도 ${wkWon(c.limit)} (${c.n}명) → <b style="color:var(--pine)">지원 예상액 ${wkWon(c.support)}</b>, 기업 부담 ${wkWon(c.self)}</div>`;
+    / 한도 ${wkWon(c.limit)} (${c.n}명 × ${wkLimitPP(p.org)/10000}만원) → <b style="color:var(--pine)">지원 예상액 ${wkWon(c.support)}</b>, 기업 부담 ${wkWon(c.self)}</div>`;
   const ex=wk.expenses||[];
   if(ex.length||wk.bank_path){
     h+=`<div class="grid2">`;

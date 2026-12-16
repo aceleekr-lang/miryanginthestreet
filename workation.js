@@ -7,7 +7,11 @@ window.W_ON = /workation/i.test(location.hostname) || new URLSearchParams(locati
 
 let WK = wkBlank();
 let wkSvIdx = 0;
-const W_LIMIT = 150000;                       // 1인 지원 한도
+const W_LIMIT = 150000;                       // 1인 지원 한도 (기본)
+// 재단이 따로 정한 기업별 1인 한도 (기업명에 아래 글자가 들어 있으면 적용)
+const W_LIMIT_BY_ORG = {'거성타이어': 200000};
+function wkLimitPP(org){ const o=String(org||'').replace(/\s/g,'');
+  for(const k in W_LIMIT_BY_ORG) if(o.includes(k)) return W_LIMIT_BY_ORG[k]; return W_LIMIT; }
 const W_CATS = ['숙박', '식비', '체험', '입장료'];
 const W_SURVEY = [
   {id:'w2',t:'scale',q:'밀양 워케이션 프로그램 전반에 대해 얼마나 만족하십니까?',lo:'매우불만족',hi:'매우만족'},
@@ -34,8 +38,8 @@ function wkCalc(){
   const n = personsList().length;
   const visitSum = VISITS.filter(visitReady).reduce((s,vi)=>s+wkNum((WK.vamt||{})[vi.id]),0);
   const etcSum = (WK.expenses||[]).reduce((s,e)=>s+wkNum(e.amount),0);
-  const total = visitSum+etcSum, limit = n*W_LIMIT;
-  return {n, visitSum, etcSum, total, limit, support:Math.min(total,limit), self:Math.max(0,total-limit)};
+  const pp = wkLimitPP(ME&&ME.org), total = visitSum+etcSum, limit = n*pp;
+  return {n, pp, visitSum, etcSum, total, limit, support:Math.min(total,limit), self:Math.max(0,total-limit)};
 }
 function wkInfoOk(){ return !!(WK.period_s&&WK.period_e&&WK.purpose&&WK.content&&WK.effect); }
 function wkDatesOk(){ return personsList().every((_,i)=>(WK.ddate||[])[i]); }
@@ -120,7 +124,7 @@ function wkRenderSum(){
       <tr><td>등록업소 방문 영수증</td><td style="text-align:right">${wkWon(c.visitSum)}</td></tr>
       <tr><td>기타 지출</td><td style="text-align:right">${wkWon(c.etcSum)}</td></tr>
       <tr style="border-top:1px solid var(--pine-line)"><td><b>총 지출</b></td><td style="text-align:right"><b>${wkWon(c.total)}</b></td></tr>
-      <tr><td>지원 한도 (1인 15만원 × ${c.n}명)</td><td style="text-align:right">${wkWon(c.limit)}</td></tr>
+      <tr><td>지원 한도 (1인 ${c.pp/10000}만원 × ${c.n}명)</td><td style="text-align:right">${wkWon(c.limit)}</td></tr>
       <tr><td><b style="color:var(--pine-deep)">지원 예상액</b></td><td style="text-align:right"><b style="color:var(--pine-deep)">${wkWon(c.support)}</b></td></tr>
       <tr><td>기업 부담</td><td style="text-align:right">${wkWon(c.self)}</td></tr>
     </table>
@@ -243,7 +247,7 @@ function wkInstall(){
   $('#sc-signup .lead').innerHTML='담당자 한 분이 가입해 주세요.<br>지원신청서에 적은 정보와 동일하게 적어주세요.';
   const lb=document.querySelectorAll('#sc-signup label.f');
   lb[0].textContent='기업명'; lb[1].textContent='담당자 성함'; lb[3].textContent='함께 참여한 직원 — 이름·직위';
-  $('#sc-signup .card p[style]').textContent='담당자 본인은 적지 않아도 돼요. 워케이션에 참여한 직원을 모두 등록해 주세요. (지원 한도는 참여 인원 × 15만원)';
+  $('#sc-signup .card p[style]').textContent='담당자 본인은 적지 않아도 돼요. 워케이션에 참여한 직원을 모두 등록해 주세요. (지원 한도는 참여 인원 수로 계산됩니다)';
   $('#sc-signup .btn.line[type=button]').textContent='+ 직원 추가';
   addMemberRow=function(){
     const d=document.createElement('div');d.className='tm-row';
@@ -263,7 +267,7 @@ function wkInstall(){
     if(!/^\d{6}$/.test(pin)){return showErr(err,'핀번호는 숫자 6자리예요.');}
     if(pin!==pin2){return showErr(err,'핀번호 확인이 일치하지 않아요.');}
     const tmTxt=members.length?`\n함께 참여한 직원 ${members.length}명: ${members.map(m=>`${m.name}(${m.relation})`).join(', ')}`:'\n함께 참여한 직원: 없음 (담당자 1명만 참여)';
-    if(!confirm(`입력하신 정보가 맞는지 확인해 주세요.\n\n기업명: ${org}\n담당자: ${name}\n연락처: ${phone}${tmTxt}\n\n총 참여 인원 ${members.length+1}명 (지원 한도 ${((members.length+1)*15)}만원)\n이대로 가입할까요?`))return;
+    if(!confirm(`입력하신 정보가 맞는지 확인해 주세요.\n\n기업명: ${org}\n담당자: ${name}\n연락처: ${phone}${tmTxt}\n\n총 참여 인원 ${members.length+1}명 (지원 한도 ${((members.length+1)*wkLimitPP(org)/10000)}만원)\n이대로 가입할까요?`))return;
     signup(org,name,phone,pin,members);
   };
   // 안내·의무
@@ -273,7 +277,7 @@ function wkInstall(){
     ② <b>참여자 전원 디지털관광주민증(밀양시) 발급</b><br>
     ③ <b>디지털관광주민증 등록업소 서로 다른 2곳 이상 방문·인증</b> (참여자 전원 얼굴이 나온 사진 2장 + 영수증)<br>
     ④ 기업에서 먼저 결제 → 영수증 제출 → 확인 후 기업 계좌로 입금</p>
-    <p style="margin-top:8px"><b>지원 불가:</b> 주류, 마트 장보기, 주차비 등. 1인 15만원을 넘는 금액은 기업 부담입니다.</p>
+    <p style="margin-top:8px"><b>지원 불가:</b> 주류, 마트 장보기, 주차비 등. 1인 <span class="wk-pp">15</span>만원을 넘는 금액은 기업 부담입니다.</p>
     <p style="margin-top:8px">증빙이 빠지거나 조건을 채우지 못하면 <b>지원금이 지급되지 않을 수 있습니다.</b></p>`;
   $('#ck3w b').textContent='위 내용을 확인하였으며, 조건과 증빙 제출에 동의합니다';
   // 홈
@@ -341,10 +345,10 @@ function wkInstall(){
   const _loadMe=loadMe;
   loadMe=async function(route){
     if(TOKEN){ const r=await rpc('fn_w_get',{p_token:TOKEN}); if(r&&!r.error) WK=Object.assign(wkBlank(),r.wk||{}); }
-    return _loadMe(route);
+    const out=await _loadMe(route); if(ME) wkLimitText(); return out;
   };
   const _signup=signup;
-  signup=async function(org,name,phone,pin,members){ WK=wkBlank(); await _signup(org,name,phone,pin,members); if(TOKEN&&ME&&ME.status==='joined') await wkSave(); };
+  signup=async function(org,name,phone,pin,members){ WK=wkBlank(); await _signup(org,name,phone,pin,members); if(TOKEN&&ME&&ME.status==='joined'){ await wkSave(); wkLimitText(); } };
   const _logout=logout; logout=function(){ WK=wkBlank(); _logout(); };
   const _visitCard=visitCard;
   visitCard=function(vi,i){
@@ -360,6 +364,7 @@ function wkInstall(){
     document.querySelector('#home-status span').textContent='정산 마감이 임박했어요. 방문을 마치면 바로 제출해 주세요. 입력 내용은 자동 저장됩니다.';
     wkRenderHome();
   };
+  window.wkLimitText=function(){ const pp=wkLimitPP(ME&&ME.org)/10000; document.querySelectorAll('.wk-pp').forEach(e=>e.textContent=pp); };
   const _renderDtcp=renderDtcp;
   renderDtcp=function(){
     _renderDtcp();
