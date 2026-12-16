@@ -110,6 +110,9 @@ function wkRenderExp(){
       <p class="center" style="margin-top:8px"><button class="linkbtn" onclick="wkExpDel(${i})">이 지출 삭제</button></p>
     </div>`).join('') || '<p style="font-size:14px;color:var(--sub);text-align:center;padding:6px 0 14px">등록업소 방문지 외에 쓴 비용(등록업소가 아닌 숙박·식사 등)이 있으면 추가해 주세요.</p>';
   document.getElementById('we-bank').innerHTML = wkSlot(WK.bank_path,'통장사본','wkBank()','🏦');
+  wkRenderSum();
+}
+function wkRenderSum(){
   const c=wkCalc();
   document.getElementById('we-sum').innerHTML = `
     <b style="font-size:15px">정산 미리보기 (참여 ${c.n}명)</b>
@@ -123,7 +126,7 @@ function wkRenderExp(){
     </table>
     <p style="font-size:12.5px;color:var(--sub);margin-top:8px">실제 입금액은 재단의 영수증 확인 후 확정됩니다. 지원 불가 항목이 포함된 금액은 제외될 수 있어요.</p>`;
 }
-async function wkExpSet(i,k,val){ WK.expenses[i][k] = k==='amount'?wkNum(val):val.trim(); await wkSave(); wkRenderExp(); }
+async function wkExpSet(i,k,val){ WK.expenses[i][k] = k==='amount'?wkNum(val):val.trim(); wkRenderSum(); await wkSave(); }
 function wkExpAdd(){ (WK.expenses=WK.expenses||[]).push({place:'',cat:'숙박',amount:0,receipt_path:''}); wkRenderExp(); }
 async function wkExpDel(i){ if(!confirm('이 지출을 삭제할까요?'))return; WK.expenses.splice(i,1); await wkSave(); wkRenderExp(); }
 function wkExpReceipt(i){ wkPick('receipt', async p=>{ WK.expenses[i].receipt_path=p; await wkSave(); wkRenderExp(); }); }
@@ -216,7 +219,7 @@ function wkRenderDone(){
     return `<tr><td style="padding:4px;border:1px solid var(--line)">${esc(p.name)}</td>`+
       W_SURVEY.filter(s=>s.t!=='textarea').map(s=>`<td style="padding:4px;border:1px solid var(--line);text-align:center">${esc(r[s.id]||'-')}</td>`).join('')+`</tr>`;}).join('');
   document.getElementById('done-summary').innerHTML=
-    `<b style="font-size:15px">${esc(ME.org)} (대표 ${esc(ME.name)} 외 ${ps.length-1}명)</b>
+    `<b style="font-size:15px">${esc(ME.org)} (담당자 ${esc(ME.name)} 외 ${ps.length-1}명)</b>
      <p style="font-size:14px;color:var(--sub);margin-top:6px">방문 기간: ${esc(WK.period_s)} ~ ${esc(WK.period_e)}<br>
      등록업소 방문: ${names.map(esc).join(', ')||'-'}<br>
      총 지출 ${wkWon(c.total)} · 지원 예상액 <b>${wkWon(c.support)}</b> · 기업 부담 ${wkWon(c.self)}<br>
@@ -361,6 +364,7 @@ function wkInstall(){
     try{ const t=await (await fetch('merchants_lodging.csv')).text();
       MERCHANTS=MERCHANTS.concat(Papa.parse(t,{header:true,skipEmptyLines:true}).data); }catch(e){}
   };
+  personsList=function(){ return [{name:(ME&&ME.name)||'담당자',relation:'담당자'}].concat((ME&&ME.team_members)||[]); };
   renderSurvey=wkRenderSurvey;
   surveySubmit=wkSurveySubmit;
   renderSubmit=wkRenderSubmit;

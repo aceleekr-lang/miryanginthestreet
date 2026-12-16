@@ -430,7 +430,7 @@ function wkCalc(p){
   const total=visitSum+etcSum, limit=n*W_LIMIT;
   return {n,visitSum,etcSum,total,limit,support:Math.min(total,limit),self:Math.max(0,total-limit)};
 }
-function wkPeople(p){ return [{name:p.name,relation:'대표'}].concat(p.team_members||[]); }
+function wkPeople(p){ return [{name:p.name,relation:'담당자'}].concat(p.team_members||[]); }
 function wkResp(p){ return (p.survey&&p.survey.responses) || wkPeople(p).map((x,i)=>((p.wk||{}).surveys||{})[i]).filter(Boolean); }
 function wkAvg(p){ const v=wkResp(p).flatMap(r=>['w2','w3','w4'].map(k=>Number(r[k])||0)); return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100:''; }
 function wkFiles(p){
