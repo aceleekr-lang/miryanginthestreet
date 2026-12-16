@@ -108,7 +108,7 @@ function wkRenderExp(){
       <input class="t" inputmode="numeric" value="${e.amount?Number(e.amount).toLocaleString('ko-KR'):''}" placeholder="예: 120,000" onchange="wkExpSet(${i},'amount',this.value)">
       <div class="slots" style="margin-top:10px">${wkSlot(e.receipt_path,'영수증',`wkExpReceipt(${i})`)}</div>
       <p class="center" style="margin-top:8px"><button class="linkbtn" onclick="wkExpDel(${i})">이 지출 삭제</button></p>
-    </div>`).join('') || '<p style="font-size:14px;color:var(--sub);text-align:center;padding:6px 0 14px">등록업소 방문지 외에 쓴 비용(숙박·식사 등)이 있으면 추가해 주세요.</p>';
+    </div>`).join('') || '<p style="font-size:14px;color:var(--sub);text-align:center;padding:6px 0 14px">등록업소 방문지 외에 쓴 비용(등록업소가 아닌 숙박·식사 등)이 있으면 추가해 주세요.</p>';
   document.getElementById('we-bank').innerHTML = wkSlot(WK.bank_path,'통장사본','wkBank()','🏦');
   const c=wkCalc();
   document.getElementById('we-sum').innerHTML = `
@@ -266,6 +266,7 @@ function wkInstall(){
     <p style="font-size:14px;color:var(--pine-deep);margin-top:6px">
     ① 참여자 전원의 얼굴이 나온 현장 사진 2장<br>
     ② 영수증 사진 — <b>날짜와 상호가 보이게</b> 촬영, 금액 입력<br>
+    ③ 숙박도 등록업소(호텔·펜션 15곳)면 방문지로 인정돼요<br>
     <span style="font-size:13px">※ 카드 영수증 또는 카드단말기에서 출력된 현금 영수증만 인정됩니다.</span></p>`;
   const wh=document.createElement('div');wh.id='wk-home';
   const vl=document.getElementById('visit-list');vl.parentNode.insertBefore(wh,vl);
@@ -353,6 +354,13 @@ function wkInstall(){
   };
   const _dtcpDone=dtcpDone;
   dtcpDone=function(){ if(proofsOk()&&!wkDatesOk()){ alert('참여자 전원의 주민증 발급일을 적어주세요.'); return; } _dtcpDone(); };
+  // 워케이션은 숙박 등록업소(15곳)도 방문 인증 대상
+  const _loadMerchants=loadMerchants;
+  loadMerchants=async function(){
+    await _loadMerchants();
+    try{ const t=await (await fetch('merchants_lodging.csv')).text();
+      MERCHANTS=MERCHANTS.concat(Papa.parse(t,{header:true,skipEmptyLines:true}).data); }catch(e){}
+  };
   renderSurvey=wkRenderSurvey;
   surveySubmit=wkSurveySubmit;
   renderSubmit=wkRenderSubmit;
