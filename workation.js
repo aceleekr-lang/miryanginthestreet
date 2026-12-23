@@ -9,7 +9,7 @@ let WK = wkBlank();
 let wkSvIdx = 0;
 const W_LIMIT = 150000;                       // 1인 지원 한도 (기본)
 // 재단이 따로 정한 기업별 1인 한도 (기업명에 아래 글자가 들어 있으면 적용)
-const W_LIMIT_BY_ORG = {'거성타이어': 200000};
+const W_LIMIT_BY_ORG = {};   // 2026-12-23 전 기업 1인 15만원·인원 제한 없음으로 통일
 function wkLimitPP(org){ const o=String(org||'').replace(/\s/g,'');
   for(const k in W_LIMIT_BY_ORG) if(o.includes(k)) return W_LIMIT_BY_ORG[k]; return W_LIMIT; }
 const W_CATS = ['숙박', '식비', '체험', '입장료'];
@@ -35,7 +35,8 @@ function wkThumb(path){ return path ? localStorage.getItem('thv_'+path) : null; 
 
 // ---------- 정산 계산 ----------
 function wkCalc(){
-  const n = personsList().length;
+  // 담당자가 팀원 명단에도 들어 있으면 한 명으로 계산 (이름 기준 중복 제거)
+  const n = new Set(personsList().map(p=>String(p.name||'').replace(/\s/g,''))).size;
   const visitSum = VISITS.filter(visitReady).reduce((s,vi)=>s+wkNum((WK.vamt||{})[vi.id]),0);
   const etcSum = (WK.expenses||[]).reduce((s,e)=>s+wkNum(e.amount),0);
   const pp = wkLimitPP(ME&&ME.org), total = visitSum+etcSum, limit = n*pp;
