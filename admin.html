@@ -438,6 +438,7 @@ function wkAvg(p){ const v=wkResp(p).flatMap(r=>['w2','w3','w4'].map(k=>Number(r
 function wkFiles(p){
   const wk=p.wk||{}, out=[], cl=x=>String(x||'').replace(/[\\/:*?"<>|]/g,'');
   (wk.expenses||[]).forEach((e,i)=>{ if(e.receipt_path) out.push([e.receipt_path,`기타지출${i+1}_${cl(e.place)}_영수증`]); });
+  (wk.meet||[]).forEach((m,i)=>{ if(m) out.push([m,`워크숍회의_사진${i+1}`]); });
   if(wk.bank_path) out.push([wk.bank_path,'통장사본']);
   return out;
 }
@@ -452,10 +453,13 @@ async function wkDetail(p, vs){
     <div style="font-size:13.5px;line-height:1.8;margin-top:8px"><b>정산</b> 등록업소 ${wkWon(c.visitSum)} + 기타 ${wkWon(c.etcSum)} = 총 ${wkWon(c.total)}
     / 한도 ${wkWon(c.limit)} (${c.n}명 × ${wkLimitPP(p.org)/10000}만원) → <b style="color:var(--pine)">지원 예상액 ${wkWon(c.support)}</b>, 기업 부담 ${wkWon(c.self)}</div>`;
   const ex=wk.expenses||[];
-  if(ex.length||wk.bank_path){
+  const mt=(wk.meet||[]).filter(Boolean);
+  if(ex.length||wk.bank_path||mt.length){
     h+=`<div class="grid2">`;
     for(const [i,e] of ex.entries()){ if(!e.receipt_path) continue; const url=await signed(e.receipt_path,3600);
       h+=`<figure class="thumb"><img src="${url}" loading="lazy" onclick="zoom('${url}')"><figcaption>${esc(e.place)} · ${esc(e.cat)} · ${wkWon(e.amount)}</figcaption></figure>`; }
+    for(const [i,m] of mt.entries()){ const url=await signed(m,3600);
+      h+=`<figure class="thumb"><img src="${url}" loading="lazy" onclick="zoom('${url}')"><figcaption>워크숍·회의 사진 ${i+1}</figcaption></figure>`; }
     if(wk.bank_path){ const url=await signed(wk.bank_path,3600);
       h+=`<figure class="thumb"><img src="${url}" loading="lazy" onclick="zoom('${url}')"><figcaption>통장사본</figcaption></figure>`; }
     h+=`</div>`;
@@ -475,7 +479,7 @@ function wkRow(p){
     '등록업소 방문지':readyVisits(p.id).map(vi=>`${vi.merchant_name} ${wkWon(wkNum((wk.vamt||{})[vi.id]))}`).join(', '),
     '기타 지출':(wk.expenses||[]).map(e=>`${e.place}(${e.cat}) ${wkWon(e.amount)}`).join(', '),
     '등록업소 합계':c.visitSum,'기타 합계':c.etcSum,'총 지출':c.total,'지원 한도':c.limit,'지원 예상액':c.support,'기업 부담':c.self,
-    '통장사본':wk.bank_path?'제출':'미제출','만족도 평균(5점)':wkAvg(p),'설문 응답 수':wkResp(p).length};
+    '워크숍·회의 사진':((wk.meet||[]).filter(Boolean).length)+'장','통장사본':wk.bank_path?'제출':'미제출','만족도 평균(5점)':wkAvg(p),'설문 응답 수':wkResp(p).length};
   wkResp(p).forEach((r,i)=>{ row[`응답${i+1}`]=`${r.name}: `+W_Q.map(q=>`${q[1]}=${r[q[0]]||''}`).join(' / '); });
   return row;
 }

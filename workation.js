@@ -23,7 +23,7 @@ const W_SURVEY = [
   {id:'w8',t:'textarea',q:'밀양 워케이션 및 관광 활성화를 위해 개선사항이나 추가 의견이 있다면 작성해 주십시오.'},
 ];
 
-function wkBlank(){ return {period_s:'',period_e:'',purpose:'',content:'',effect:'',bank_path:'',expenses:[],vamt:{},ddate:[],surveys:{}}; }
+function wkBlank(){ return {period_s:'',period_e:'',purpose:'',content:'',effect:'',bank_path:'',expenses:[],vamt:{},ddate:[],surveys:{},meet:[]}; }
 function wkNum(x){ return Number(String(x??'').replace(/\D/g,''))||0; }
 function wkWon(n){ return Number(n||0).toLocaleString('ko-KR')+'원'; }
 async function wkSave(){
@@ -46,6 +46,7 @@ function wkInfoOk(){ return !!(WK.period_s&&WK.period_e&&WK.purpose&&WK.content&
 function wkDatesOk(){ return personsList().every((_,i)=>(WK.ddate||[])[i]); }
 function wkExpOk(){ return !!WK.bank_path && (WK.expenses||[]).every(e=>e.place&&wkNum(e.amount)>0&&e.receipt_path); }
 function wkVisitsOk(){ const r=VISITS.filter(visitReady); return r.length>=2 && r.every(vi=>wkNum((WK.vamt||{})[vi.id])>0); }
+function wkMeetOk(){ return (WK.meet||[]).filter(Boolean).length>=1; }
 function wkSurveyCount(){ return personsList().filter((_,i)=>(WK.surveys||{})[i]).length; }
 function wkSurveyAvg(){
   const rs = Object.values(WK.surveys||{}); if(!rs.length) return null;
@@ -142,6 +143,10 @@ function wkExpDone(){
   if(!WK.bank_path){ alert('지원금 입금을 위해 통장사본을 올려주세요.'); return; }
   show('sc-home'); refreshHome();
 }
+// ---------- 워크숍·회의 사진 (장소 표기 없음, 1장 이상) ----------
+function wkMeetAdd(){ wkPick('meet', async p=>{ (WK.meet=WK.meet||[]).push(p); await wkSave(); wkRenderHome(); renderSubmit(); }); }
+function wkMeetReplace(i){ wkPick('meet', async p=>{ WK.meet[i]=p; await wkSave(); wkRenderHome(); renderSubmit(); }); }
+async function wkMeetDel(){ if(!(WK.meet||[]).length||!confirm('마지막 사진을 지울까요?'))return; WK.meet.pop(); await wkSave(); wkRenderHome(); renderSubmit(); }
 async function wkSetVamt(id,val){ WK.vamt=WK.vamt||{}; WK.vamt[id]=wkNum(val); await wkSave(); renderSubmit(); wkRenderHome(); }
 async function wkSetDdate(i,val){ WK.ddate=WK.ddate||[]; WK.ddate[i]=val; for(let k=0;k<WK.ddate.length;k++) if(WK.ddate[k]===undefined) WK.ddate[k]=''; await wkSave(); }
 
@@ -154,6 +159,10 @@ function wkRenderHome(){
     <button class="btn line" style="margin-bottom:6px;text-align:left" onclick="wkOpenInfo()">${mark(wkInfoOk())} 행사 정보 입력 <span style="font-size:13px;color:var(--sub)">— 방문 기간·목적 (결과보고서용)</span></button>
     <button class="btn line" style="margin-bottom:6px;text-align:left" onclick="wkOpenExp()">${mark(wkExpOk())} 지출·정산 입력 <span style="font-size:13px;color:var(--sub)">— 총 ${wkWon(c.total)} / 한도 ${wkWon(c.limit)}</span></button>
     <button class="btn line" style="margin-bottom:14px;text-align:left" onclick="wkOpenSurvey()">${mark(wkSurveyCount()===c.n)} 만족도 조사 <span style="font-size:13px;color:var(--sub)">— ${wkSurveyCount()}/${c.n}명 응답</span></button>
+    <div class="vcard"><h4>${mark(wkMeetOk())} 워크숍·회의 사진 <span style="font-size:13px;color:var(--sub);font-weight:500">(1장 이상 · 장소는 적지 않아도 돼요)</span></h4>
+      <div class="slots" style="margin-top:10px;flex-wrap:wrap">${(WK.meet||[]).map((m,i)=>wkSlot(m,'회의 사진 '+(i+1),`wkMeetReplace(${i})`,'📷')).join('')}${wkSlot('','회의 사진 추가','wkMeetAdd()','📷')}</div>
+      ${(WK.meet||[]).length?`<p class="center" style="margin-top:8px"><button class="linkbtn" onclick="wkMeetDel()">마지막 사진 지우기</button></p>`:''}
+    </div>
     <h3 style="font-size:16px;margin:4px 0 10px">등록업소 방문 인증 <span style="font-size:13px;color:var(--sub);font-weight:500">(서로 다른 2곳 이상)</span></h3>`;
 }
 
@@ -206,6 +215,7 @@ function wkRenderSubmit(){
   const items=[
     [proofsOk()&&wkDatesOk(),'주민증 발급 인증 (전원 캡처 + 발급일)','openDtcProof()'],
     [wkVisitsOk(),'등록업소 2곳 이상 (업체·사진 2장·영수증·금액)',''],
+    [wkMeetOk(),'워크숍·회의 사진 1장 이상',''],
     [wkInfoOk(),'행사 정보 입력','wkOpenInfo()'],
     [wkExpOk(),'지출·정산 입력 + 통장사본','wkOpenExp()'],
     [wkSurveyCount()===n,`만족도 조사 ${wkSurveyCount()}/${n}명`,'wkOpenSurvey()'],
@@ -215,7 +225,7 @@ function wkRenderSubmit(){
     items.map(([ok,label,fn])=>`<div style="font-size:14px;margin-top:8px;${fn&&!ok?'cursor:pointer':''}" ${fn&&!ok?`onclick="${fn}"`:''}>${ok?'✅':'⬜'} ${label}${fn&&!ok?' <span style="color:var(--coral)">→ 하러 가기</span>':''}</div>`).join('')+`</div>`+
     (all?`<button class="btn p" onclick="submitAll()">모두 제출하기</button>`
         :`<button class="btn g" onclick="tempSave()">여기까지 임시저장</button>
-          <p style="font-size:12.5px;color:var(--sub);text-align:center;margin-top:8px">입력할 때마다 자동 저장돼요. 다섯 가지가 모두 ✅ 되면 제출할 수 있습니다.</p>`);
+          <p style="font-size:12.5px;color:var(--sub);text-align:center;margin-top:8px">입력할 때마다 자동 저장돼요. 여섯 가지가 모두 ✅ 되면 제출할 수 있습니다.</p>`);
 }
 function wkRenderDone(){
   const c=wkCalc(), names=VISITS.filter(visitReady).map(x=>x.merchant_name), ps=personsList();
@@ -237,7 +247,7 @@ function wkRenderDone(){
 function wkInstall(){
   const $=s=>document.querySelector(s);
   document.title='밀양 워케이션 · 참여기업 가이드';
-  document.head.insertAdjacentHTML('beforeend','<style>textarea.t,select.t{width:100%;padding:13px 14px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit;background:#fff;color:var(--ink)}textarea.t:focus,select.t:focus{outline:none;border-color:var(--pine)}</style>');
+  document.head.insertAdjacentHTML('beforeend','<style>textarea.t,select.t{width:100%;padding:13px 14px;font-size:16px;border:1.5px solid var(--line);border-radius:10px;font-family:inherit;background:#fff;color:var(--ink)}textarea.t:focus,select.t:focus{outline:none;border-color:var(--pine)}#wk-home .slots .slot{min-width:30%;max-width:48%}</style>');
   $('header.brand h1').innerHTML='밀양 워케이션 <span>· 참여기업 가이드</span>';
   // 시작 화면
   $('#sc-entry .title').innerHTML='밀양 워케이션<br>여기서 한 번에';
@@ -288,6 +298,7 @@ function wkInstall(){
     ① 참여자 전원의 얼굴이 나온 현장 사진 2장<br>
     ② 영수증 사진 — <b>날짜와 상호가 보이게</b> 촬영, 금액 입력<br>
     ③ 숙박도 등록업소(호텔·펜션 15곳)면 방문지로 인정돼요<br>
+    ④ 워크숍·회의 사진 1장 이상 (장소 표기 없이 사진만)<br>
     <span style="font-size:13px">※ 카드 영수증 또는 카드단말기에서 출력된 현금 영수증만 인정됩니다.</span></p>`;
   const wh=document.createElement('div');wh.id='wk-home';
   const vl=document.getElementById('visit-list');vl.parentNode.insertBefore(wh,vl);
